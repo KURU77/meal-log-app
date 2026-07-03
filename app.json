@@ -1,13 +1,17 @@
 {
   "expo": {
-    "name": "meal-log-app",
+    "name": "自炊ごはん記録",
     "slug": "meal-log-app",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "食事の写真を撮影して記録するためにカメラを使用します。",
+        "NSPhotoLibraryUsageDescription": "食事の写真を選択するためにフォトライブラリを使用します。"
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -20,6 +24,15 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "食事の写真を撮影して記録するためにカメラを使用します。",
+          "photosPermission": "食事の写真を選択するためにフォトライブラリを使用します。"
+        }
+      ]
+    ]
   }
 }

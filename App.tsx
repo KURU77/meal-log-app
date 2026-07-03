@@ -1,20 +1,148 @@
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { todayKey } from './src/logic/nutrition';
+import CalendarScreen from './src/screens/CalendarScreen';
+import NutritionScreen from './src/screens/NutritionScreen';
+import PantryScreen from './src/screens/PantryScreen';
+import PlanScreen from './src/screens/PlanScreen';
+import RecordScreen from './src/screens/RecordScreen';
+import SettingsScreen from './src/screens/SettingsScreen';
+import { FoodsProvider } from './src/storage/FoodsContext';
+import { PantryProvider } from './src/storage/PantryContext';
+import { RecipesProvider } from './src/storage/RecipesContext';
+import { RecordsProvider, useRecords } from './src/storage/RecordsContext';
+import { SettingsProvider } from './src/storage/SettingsContext';
+import { COLORS } from './src/theme';
+
+type Tab = 'record' | 'pantry' | 'calendar' | 'nutrition' | 'plan' | 'settings';
+
+const TABS: { key: Tab; label: string; icon: string }[] = [
+  { key: 'record', label: '記録', icon: '🍚' },
+  { key: 'pantry', label: '在庫', icon: '🧺' },
+  { key: 'calendar', label: '履歴', icon: '📅' },
+  { key: 'nutrition', label: '栄養', icon: '📊' },
+  { key: 'plan', label: '献立', icon: '✨' },
+  { key: 'settings', label: '設定', icon: '⚙️' },
+];
+
+function Main() {
+  const { loading } = useRecords();
+  const [tab, setTab] = useState<Tab>('record');
+  const [recordDate, setRecordDate] = useState(todayKey());
+
+  const openRecordAt = (date: string) => {
+    setRecordDate(date);
+    setTab('record');
+  };
+
+  return (
+    <SafeAreaView style={styles.safe}>
+      <View style={styles.header}>
+        <Text style={styles.appTitle}>自炊ごはん記録</Text>
+      </View>
+      <View style={styles.content}>
+        {loading ? (
+          <View style={styles.loadingWrap}>
+            <Text style={styles.loadingText}>読み込み中…</Text>
+          </View>
+        ) : (
+          <>
+            {tab === 'record' && <RecordScreen date={recordDate} onChangeDate={setRecordDate} />}
+            {tab === 'pantry' && <PantryScreen />}
+            {tab === 'calendar' && <CalendarScreen onSelectDate={openRecordAt} />}
+            {tab === 'nutrition' && <NutritionScreen />}
+            {tab === 'plan' && <PlanScreen />}
+            {tab === 'settings' && <SettingsScreen />}
+          </>
+        )}
+      </View>
+      <View style={styles.tabBar}>
+        {TABS.map((t) => (
+          <TouchableOpacity key={t.key} style={styles.tabButton} onPress={() => setTab(t.key)}>
+            <Text style={styles.tabIcon}>{t.icon}</Text>
+            <Text style={[styles.tabLabel, tab === t.key && styles.tabLabelActive]}>{t.label}</Text>
+            {tab === t.key && <View style={styles.tabIndicator} />}
+          </TouchableOpacity>
+        ))}
+      </View>
+      <StatusBar style="dark" />
+    </SafeAreaView>
+  );
+}
 
 export default function App() {
   return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
+    <SettingsProvider>
+      <RecordsProvider>
+        <PantryProvider>
+          <RecipesProvider>
+            <FoodsProvider>
+              <Main />
+            </FoodsProvider>
+          </RecipesProvider>
+        </PantryProvider>
+      </RecordsProvider>
+    </SettingsProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  safe: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: COLORS.background,
+  },
+  header: {
+    paddingTop: 8,
+    paddingBottom: 4,
+    alignItems: 'center',
+  },
+  appTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: COLORS.text,
+  },
+  content: {
+    flex: 1,
+  },
+  loadingWrap: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  loadingText: {
+    color: COLORS.subtext,
+  },
+  tabBar: {
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    backgroundColor: COLORS.card,
+    paddingBottom: 4,
+  },
+  tabButton: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  tabIcon: {
+    fontSize: 20,
+  },
+  tabLabel: {
+    fontSize: 11,
+    color: COLORS.subtext,
+    marginTop: 2,
+    fontWeight: '600',
+  },
+  tabLabelActive: {
+    color: COLORS.accent,
+  },
+  tabIndicator: {
+    position: 'absolute',
+    top: 0,
+    height: 3,
+    width: 32,
+    borderRadius: 2,
+    backgroundColor: COLORS.accent,
   },
 });
