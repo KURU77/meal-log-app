@@ -1,7 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { todayKey } from './src/logic/nutrition';
+import { addDaysToKey, todayKey } from './src/logic/nutrition';
 import CalendarScreen from './src/screens/CalendarScreen';
 import NutritionScreen from './src/screens/NutritionScreen';
 import PantryScreen from './src/screens/PantryScreen';
@@ -12,7 +12,7 @@ import { FoodsProvider } from './src/storage/FoodsContext';
 import { PantryProvider } from './src/storage/PantryContext';
 import { RecipesProvider } from './src/storage/RecipesContext';
 import { RecordsProvider, useRecords } from './src/storage/RecordsContext';
-import { SettingsProvider } from './src/storage/SettingsContext';
+import { SettingsProvider, useSettings } from './src/storage/SettingsContext';
 import { COLORS } from './src/theme';
 
 type Tab = 'record' | 'pantry' | 'calendar' | 'nutrition' | 'plan' | 'settings';
@@ -27,9 +27,22 @@ const TABS: { key: Tab; label: string; icon: string }[] = [
 ];
 
 function Main() {
-  const { loading } = useRecords();
+  const { loading, cleanupPhotosBefore } = useRecords();
+  const { photoRetentionDays } = useSettings();
   const [tab, setTab] = useState<Tab>('record');
   const [recordDate, setRecordDate] = useState(todayKey());
+  const cleanupDone = useRef(false);
+
+  // 古い写真の自動整理(アプリ起動時に1回。栄養記録は残し写真だけ削除)
+  useEffect(() => {
+    if (loading || cleanupDone.current || photoRetentionDays === null) return;
+    cleanupDone.current = true;
+    const cutoff = addDaysToKey(todayKey(), -photoRetentionDays);
+    const count = cleanupPhotosBefore(cutoff);
+    if (count > 0) {
+      console.log(`保存期間(${photoRetentionDays}日)を過ぎた写真を${count}枚整理しました`);
+    }
+  }, [loading, photoRetentionDays, cleanupPhotosBefore]);
 
   const openRecordAt = (date: string) => {
     setRecordDate(date);

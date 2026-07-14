@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   Modal,
@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { FOOD_DATABASE } from '../data/foodDatabase';
+import { sumFoods } from '../logic/nutrition';
 import { useFoods } from '../storage/FoodsContext';
 import { COLORS } from '../theme';
 import {
@@ -19,6 +20,7 @@ import {
   NUTRIENT_LABELS,
   NUTRIENT_UNITS,
   NutrientKey,
+  RecordedFood,
   ZERO_NUTRIENTS,
 } from '../types';
 import { confirmDestructive } from '../utils/confirm';
@@ -31,13 +33,61 @@ interface Props {
 
 const CUSTOM_CATEGORY = 'オリジナル';
 
-/** オリジナル食品の登録フォーム */
+function formatNumber(v: number): string {
+  return String(Math.round(v * 10) / 10);
+}
+
+/** オリジナル食品の登録フォーム(具材からの自動計算+手動入力の両対応) */
 function CustomFoodForm({ onDone }: { onDone: () => void }) {
-  const { addFood } = useFoods();
+  const { addFood, customFoods } = useFoods();
   const [name, setName] = useState('');
   const [values, setValues] = useState<Record<NutrientKey, string>>(
     () => Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, ''])) as Record<NutrientKey, string>
   );
+  const [ingredients, setIngredients] = useState<RecordedFood[]>([]);
+  const [ingredientQuery, setIngredientQuery] = useState('');
+
+  const searchPool = useMemo(() => [...customFoods, ...FOOD_DATABASE], [customFoods]);
+  const ingredientResults = useMemo(() => {
+    const q = ingredientQuery.trim();
+    if (!q) return [];
+    return searchPool
+      .filter((f) => f.name.includes(q) && !ingredients.some((i) => i.foodId === f.id))
+      .slice(0, 5);
+  }, [ingredientQuery, searchPool, ingredients]);
+
+  // 具材リストが変わったら栄養素欄へ自動反映(その後の手入力での微調整も可能)
+  useEffect(() => {
+    if (ingredients.length === 0) return;
+    const totals = sumFoods(ingredients);
+    setValues(
+      Object.fromEntries(
+        NUTRIENT_KEYS.map((k) => [k, totals[k] > 0 ? formatNumber(totals[k]) : ''])
+      ) as Record<NutrientKey, string>
+    );
+  }, [ingredients]);
+
+  const addIngredient = (item: FoodItem) => {
+    setIngredients((prev) => [
+      ...prev,
+      { foodId: item.id, name: item.name, servings: 1, nutrients: item.nutrients },
+    ]);
+    setIngredientQuery('');
+  };
+
+  const changeIngredientServings = (index: number, delta: number) => {
+    setIngredients((prev) =>
+      prev.map((ing, i) =>
+        i === index
+          ? { ...ing, servings: Math.max(0.5, Math.round((ing.servings + delta) * 2) / 2) }
+          : ing
+      )
+    );
+  };
+
+  const removeIngredient = (index: number) => {
+    setIngredients((prev) => prev.filter((_, i) => i !== index));
+  };
 
   const setValue = (key: NutrientKey, text: string) => {
     setValues((prev) => ({ ...prev, [key]: text }));
@@ -55,11 +105,7 @@ function CustomFoodForm({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.formScroll}>
-      <Text style={styles.formNote}>
-        1人前あたりの栄養素を入力してください(わかる項目だけでOK、空欄は0になります)。
-        パッケージの栄養成分表示を参考にすると正確です。
-      </Text>
+    <ScrollView contentContainerStyle={styles.formScroll} keyboardShouldPersistTaps="handled">
       <TextInput
         style={styles.formInput}
         placeholder="食品名(例:母の肉じゃが、プロテインバー)"
@@ -67,6 +113,69 @@ function CustomFoodForm({ onDone }: { onDone: () => void }) {
         value={name}
         onChangeText={setName}
       />
+
+      {/* 具材からの自動計算 */}
+      <Text style={styles.formSectionTitle}>🥕 具材から自動計算</Text>
+      <Text style={styles.formNote}>
+        使った具材と量を選ぶと、下の栄養素欄に合計が自動で入ります(あとから手直しもできます)。
+      </Text>
+      <TextInput
+        style={styles.formInput}
+        placeholder="具材を検索して追加(例:ごはん、豚)"
+        placeholderTextColor={COLORS.subtext}
+        value={ingredientQuery}
+        onChangeText={setIngredientQuery}
+      />
+      {ingredientResults.map((item) => (
+        <TouchableOpacity
+          key={item.id}
+          style={styles.ingredientResult}
+          onPress={() => addIngredient(item)}
+        >
+          <Text style={styles.ingredientResultName}>{item.name}</Text>
+          <Text style={styles.ingredientResultMeta}>
+            {Math.round(item.nutrients.energy)}kcal ＋追加
+          </Text>
+        </TouchableOpacity>
+      ))}
+      {ingredients.map((ing, index) => (
+        <View key={`${ing.foodId}-${index}`} style={styles.ingredientRow}>
+          <Text style={styles.ingredientName} numberOfLines={1}>
+            {ing.name}
+          </Text>
+          <TouchableOpacity
+            style={styles.ingredientStep}
+            onPress={() => changeIngredientServings(index, -0.5)}
+          >
+            <Text style={styles.ingredientStepText}>−</Text>
+          </TouchableOpacity>
+          <Text style={styles.ingredientServings}>{ing.servings}人前</Text>
+          <TouchableOpacity
+            style={styles.ingredientStep}
+            onPress={() => changeIngredientServings(index, 0.5)}
+          >
+            <Text style={styles.ingredientStepText}>＋</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.ingredientRemove}
+            onPress={() => removeIngredient(index)}
+          >
+            <Text style={styles.ingredientRemoveText}>✕</Text>
+          </TouchableOpacity>
+        </View>
+      ))}
+      {ingredients.length > 0 && (
+        <Text style={styles.ingredientTotal}>
+          具材{ingredients.length}品の合計 {formatNumber(sumFoods(ingredients).energy)}kcal
+          を栄養素欄に反映中
+        </Text>
+      )}
+
+      {/* 手動入力(自動計算の結果の微調整にも使える) */}
+      <Text style={styles.formSectionTitle}>📝 栄養素(1人前あたり)</Text>
+      <Text style={styles.formNote}>
+        直接入力もできます(わかる項目だけでOK、空欄は0)。パッケージの栄養成分表示も参考に。
+      </Text>
       <View style={styles.nutrientGrid}>
         {NUTRIENT_KEYS.map((key) => (
           <View key={key} style={styles.nutrientCell}>
@@ -367,6 +476,89 @@ const styles = StyleSheet.create({
     color: COLORS.subtext,
     lineHeight: 18,
     marginBottom: 10,
+  },
+  formSectionTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: COLORS.text,
+    marginTop: 6,
+    marginBottom: 4,
+  },
+  ingredientResult: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: COLORS.card,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: COLORS.accent,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    marginBottom: 6,
+  },
+  ingredientResultName: {
+    fontSize: 13,
+    color: COLORS.text,
+    fontWeight: '600',
+  },
+  ingredientResultMeta: {
+    fontSize: 12,
+    color: COLORS.accent,
+    fontWeight: '700',
+  },
+  ingredientRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.card,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    marginBottom: 6,
+  },
+  ingredientName: {
+    flex: 1,
+    fontSize: 13,
+    color: COLORS.text,
+  },
+  ingredientStep: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: COLORS.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ingredientStepText: {
+    color: COLORS.accent,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  ingredientServings: {
+    fontSize: 12,
+    color: COLORS.text,
+    minWidth: 44,
+    textAlign: 'center',
+  },
+  ingredientRemove: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: COLORS.redSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ingredientRemoveText: {
+    color: COLORS.red,
+    fontSize: 12,
+  },
+  ingredientTotal: {
+    fontSize: 12,
+    color: COLORS.green,
+    fontWeight: '700',
+    marginBottom: 8,
   },
   formInput: {
     backgroundColor: COLORS.card,

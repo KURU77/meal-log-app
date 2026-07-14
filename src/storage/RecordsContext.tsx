@@ -7,6 +7,8 @@ interface RecordsContextValue {
   loading: boolean;
   upsertMeal: (record: MealRecord) => void;
   removeMeal: (date: string, mealType: MealType) => void;
+  /** cutoffより前の日付の記録から写真だけ削除する(栄養データは残す)。削除枚数を返す */
+  cleanupPhotosBefore: (cutoffDateKey: string) => number;
 }
 
 const RecordsContext = createContext<RecordsContextValue | null>(null);
@@ -42,6 +44,32 @@ export function RecordsProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const cleanupPhotosBefore = useCallback(
+    (cutoffDateKey: string): number => {
+      let count = 0;
+      const next: AllRecords = {};
+      for (const [date, day] of Object.entries(records)) {
+        if (date >= cutoffDateKey) {
+          next[date] = day;
+          continue;
+        }
+        const newDay = { ...day };
+        for (const mealType of Object.keys(newDay) as MealType[]) {
+          const meal = newDay[mealType];
+          if (meal?.photoUri) {
+            deletePhoto(meal);
+            newDay[mealType] = { ...meal, photoUri: null };
+            count++;
+          }
+        }
+        next[date] = newDay;
+      }
+      if (count > 0) setRecords(next);
+      return count;
+    },
+    [records]
+  );
+
   const removeMeal = useCallback((date: string, mealType: MealType) => {
     setRecords((prev) => {
       const day = { ...(prev[date] ?? {}) };
@@ -52,7 +80,9 @@ export function RecordsProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <RecordsContext.Provider value={{ records, loading, upsertMeal, removeMeal }}>
+    <RecordsContext.Provider
+      value={{ records, loading, upsertMeal, removeMeal, cleanupPhotosBefore }}
+    >
       {children}
     </RecordsContext.Provider>
   );

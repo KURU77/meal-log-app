@@ -16,13 +16,32 @@ function formatTarget(value: number): string {
   return value >= 100 ? String(Math.round(value)) : String(Math.round(value * 10) / 10);
 }
 
+const RETENTION_CHOICES: { label: string; days: number | null }[] = [
+  { label: '30日', days: 30 },
+  { label: '90日', days: 90 },
+  { label: '180日', days: 180 },
+  { label: '1年', days: 365 },
+  { label: 'しない', days: null },
+];
+
 export default function SettingsScreen() {
-  const { profile, targets, updateProfile, geminiApiKey, setGeminiApiKey } = useSettings();
-  const [keyDraft, setKeyDraft] = useState(geminiApiKey);
+  const {
+    profile,
+    targets,
+    updateProfile,
+    hasGeminiKey,
+    geminiKeyHint,
+    setGeminiApiKey,
+    photoRetentionDays,
+    setPhotoRetentionDays,
+  } = useSettings();
+  const [keyDraft, setKeyDraft] = useState('');
   const [keySaved, setKeySaved] = useState(false);
 
   const saveKey = () => {
+    if (!keyDraft.trim()) return;
     setGeminiApiKey(keyDraft);
+    setKeyDraft(''); // 保存後は入力欄を空にし、キーを画面に残さない
     setKeySaved(true);
     setTimeout(() => setKeySaved(false), 2000);
   };
@@ -33,8 +52,10 @@ export default function SettingsScreen() {
       <View style={styles.aiCard}>
         <Text style={styles.aiStatus}>
           現在:{' '}
-          {geminiApiKey ? (
-            <Text style={{ color: COLORS.green, fontWeight: '700' }}>AIモード(Gemini)</Text>
+          {hasGeminiKey ? (
+            <Text style={{ color: COLORS.green, fontWeight: '700' }}>
+              AIモード(設定済み ****{geminiKeyHint})
+            </Text>
           ) : (
             <Text style={{ color: COLORS.yellow, fontWeight: '700' }}>デモモード(キー未設定)</Text>
           )}
@@ -42,21 +63,27 @@ export default function SettingsScreen() {
         <Text style={styles.aiNote}>
           Google AI Studio(aistudio.google.com)で無料のAPIキーを取得して貼り付けると、
           写真からの具材・栄養素判定と献立提案が本物のAI(Gemini)になります。
+          保存したキーは二度と表示されません(変更するには新しいキーを貼り付けて保存)。
         </Text>
         <TextInput
           style={styles.keyInput}
-          placeholder="Gemini APIキーを貼り付け(AIza...)"
+          placeholder={hasGeminiKey ? '変更する場合は新しいキーを貼り付け' : 'Gemini APIキーを貼り付け(AIza...)'}
           placeholderTextColor={COLORS.subtext}
           value={keyDraft}
           onChangeText={setKeyDraft}
           autoCapitalize="none"
           autoCorrect={false}
+          secureTextEntry
         />
         <View style={styles.keyButtons}>
-          <TouchableOpacity style={styles.keySaveButton} onPress={saveKey}>
+          <TouchableOpacity
+            style={[styles.keySaveButton, !keyDraft.trim() && !keySaved && { opacity: 0.4 }]}
+            disabled={!keyDraft.trim() && !keySaved}
+            onPress={saveKey}
+          >
             <Text style={styles.keySaveText}>{keySaved ? '✓ 保存しました' : 'キーを保存'}</Text>
           </TouchableOpacity>
-          {geminiApiKey !== '' && (
+          {hasGeminiKey && (
             <TouchableOpacity
               style={styles.keyClearButton}
               onPress={() => {
@@ -69,7 +96,36 @@ export default function SettingsScreen() {
           )}
         </View>
         <Text style={styles.aiSmallNote}>
-          キーはこの端末内にのみ保存されます。無料枠には回数制限(1日あたり)があります。上限に達した場合や通信に失敗した場合は自動的にデモ判定に切り替わります。
+          キーは端末の暗号化領域(iOSはKeychain)にのみ保存され、画面には再表示されません。無料枠には1日あたりの回数制限があります。上限到達・通信失敗時は自動的にデモ判定に切り替わります。
+        </Text>
+      </View>
+
+      <Text style={styles.sectionTitle}>写真の自動整理</Text>
+      <View style={styles.aiCard}>
+        <Text style={styles.aiNote}>
+          選んだ期間より古い記録の写真を、アプリ起動時に自動で削除します(カロリー・栄養素などの記録は残ります)。容量の節約になります。
+        </Text>
+        <View style={styles.retentionRow}>
+          {RETENTION_CHOICES.map((c) => {
+            const active = photoRetentionDays === c.days;
+            return (
+              <TouchableOpacity
+                key={c.label}
+                style={[styles.retentionChip, active && styles.retentionChipActive]}
+                onPress={() => setPhotoRetentionDays(c.days)}
+              >
+                <Text style={[styles.retentionText, active && styles.retentionTextActive]}>
+                  {c.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        <Text style={styles.aiSmallNote}>
+          現在:{' '}
+          {photoRetentionDays === null
+            ? '自動整理しない(写真をずっと保存)'
+            : `${photoRetentionDays}日より古い写真を自動削除`}
         </Text>
       </View>
 
@@ -214,6 +270,32 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: COLORS.subtext,
     lineHeight: 15,
+  },
+  retentionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 10,
+  },
+  retentionChip: {
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  retentionChipActive: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  retentionText: {
+    fontSize: 13,
+    color: COLORS.subtext,
+    fontWeight: '600',
+  },
+  retentionTextActive: {
+    color: '#fff',
   },
   sectionTitle: {
     fontSize: 16,
