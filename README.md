@@ -32,7 +32,22 @@
 
 iPhoneでは「設定 > 一般 > iPhoneストレージ」のこのアプリの使用容量として表示されます。
 
-## iPhoneで動かす方法
+## PWA(Webアプリ)として使う
+
+GitHub Pagesにデプロイすると、iPhoneのSafariからPWAとして使えます(PC不要)。
+
+1. GitHubにプッシュ後、リポジトリの **Settings → Pages → Source を「GitHub Actions」** に変更(初回のみ)
+2. 以降 `main` にプッシュするたびに自動でビルド&デプロイされる(`.github/workflows/deploy.yml`)
+3. iPhoneのSafariで `https://<ユーザー名>.github.io/meal-log-app/` を開く
+4. 共有ボタン → **「ホーム画面に追加」** でアプリとしてインストール(オフラインでも起動可)
+
+ローカルでWeb版をビルドする場合は `npm run build:web`(`dist/` に出力)。
+
+※ リポジトリ名を `meal-log-app` 以外にする場合は、`app.json` の `experiments.baseUrl` を合わせて変更すること。
+※ PWA版のデータはブラウザ(Safari)内に保存され、Expo Go版とは別データになります。
+※ PWA版の写真は縮小してブラウザ内に保存されるため、容量に上限(目安5MB前後)があります。
+
+## iPhoneで動かす方法(Expo Go)
 
 1. このフォルダで開発サーバーを起動:
    ```

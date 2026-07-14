@@ -34,11 +34,44 @@ function photosDirectory(): Directory {
 }
 
 /**
+ * Web(PWA)用: 画像を縮小してdata URLに変換する。
+ * blob: URLはリロードで失効するため、縮小した画像データそのものを記録に保存する。
+ * (localStorageの容量節約のため最大900px・JPEG品質0.6に落とす)
+ */
+async function downscaleToDataUrl(sourceUri: string, maxSize = 900): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        reject(new Error('canvas未対応'));
+        return;
+      }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/jpeg', 0.6));
+    };
+    img.onerror = () => reject(new Error('画像の読み込みに失敗しました'));
+    img.src = sourceUri;
+  });
+}
+
+/**
  * 撮影/選択した画像をアプリのDocumentsにコピーし、保存先URIを返す。
- * Webではファイルシステムが使えないため元のURIをそのまま使う。
+ * Webではファイルシステムが使えないため、縮小したdata URLとして保存する。
  */
 export async function persistImage(sourceUri: string, prefix: string): Promise<string> {
-  if (Platform.OS === 'web') return sourceUri;
+  if (Platform.OS === 'web') {
+    try {
+      return await downscaleToDataUrl(sourceUri);
+    } catch (e) {
+      console.warn('画像の縮小に失敗しました', e);
+      return sourceUri;
+    }
+  }
   try {
     const dir = photosDirectory();
     if (!dir.exists) dir.create({ intermediates: true });
