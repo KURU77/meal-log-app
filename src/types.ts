@@ -1,11 +1,16 @@
-export type MealType = 'breakfast' | 'lunch' | 'dinner';
+export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 
-export const MEAL_TYPES: MealType[] = ['breakfast', 'lunch', 'dinner'];
+export const MEAL_TYPES: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
+
+/** 献立提案の対象(間食は提案対象外) */
+export type PlanMealType = 'breakfast' | 'lunch' | 'dinner';
+export const PLAN_MEAL_TYPES: PlanMealType[] = ['breakfast', 'lunch', 'dinner'];
 
 export const MEAL_LABELS: Record<MealType, string> = {
   breakfast: '朝食',
   lunch: '昼食',
   dinner: '夕食',
+  snack: '間食',
 };
 
 /** 追跡する栄養素(1日分の集計単位) */

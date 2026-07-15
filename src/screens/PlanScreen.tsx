@@ -17,7 +17,7 @@ import { useRecipes } from '../storage/RecipesContext';
 import { useRecords } from '../storage/RecordsContext';
 import { useSettings } from '../storage/SettingsContext';
 import { COLORS } from '../theme';
-import { MEAL_LABELS, MEAL_TYPES } from '../types';
+import { MEAL_LABELS, PLAN_MEAL_TYPES } from '../types';
 
 export default function PlanScreen() {
   const { records } = useRecords();
@@ -116,7 +116,7 @@ export default function PlanScreen() {
               {plan.generatedBy === 'gemini' ? 'AI提案(Gemini)' : 'デモ提案(ルールベース)'}
             </Text>
           </View>
-          {MEAL_TYPES.map((mealType) => {
+          {PLAN_MEAL_TYPES.map((mealType) => {
             const meal = plan.meals[mealType];
             return (
               <View key={mealType} style={styles.mealCard}>

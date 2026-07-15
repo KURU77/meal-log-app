@@ -8,6 +8,7 @@ import {
   NUTRIENT_LABELS,
   NUTRIENT_UNITS,
   Nutrients,
+  PlanMealType,
   RecordedFood,
   ZERO_NUTRIENTS,
 } from '../types';
@@ -127,7 +128,7 @@ export class GeminiAnalyzer implements MealPhotoAnalyzer {
 interface PlanJson {
   summary?: string;
   usedExpiringFoods?: string[];
-  meals?: Partial<Record<MealType, { title?: string; items?: string[]; point?: string }>>;
+  meals?: Partial<Record<PlanMealType, { title?: string; items?: string[]; point?: string }>>;
 }
 
 export class GeminiMealPlanner implements MealPlanner {
@@ -190,7 +191,7 @@ export class GeminiMealPlanner implements MealPlanner {
     const text = await callGemini(this.apiKey, [{ text: lines.join('\n') }]);
     const parsed = extractJson<PlanJson>(text);
 
-    const toMeal = (mealType: MealType): PlannedMeal => {
+    const toMeal = (mealType: PlanMealType): PlannedMeal => {
       const m = parsed.meals?.[mealType];
       if (!m?.title) throw new Error(`${MEAL_LABELS[mealType]}の提案が取得できませんでした`);
       return {

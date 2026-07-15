@@ -49,6 +49,9 @@ const MEAL_POOLS: Record<MealType, string[][]> = {
     ['salad', 'hijiki', 'kinpira', 'spinach-ohitashi', 'kabocha-nimono', 'broccoli', 'tofu-cold'],
     ['miso-soup', 'tonjiru'],
   ],
+  snack: [
+    ['yogurt', 'banana', 'apple', 'cheese', 'egg-boiled', 'milk', 'onigiri'],
+  ],
 };
 
 /**

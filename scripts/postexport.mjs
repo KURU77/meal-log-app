@@ -25,8 +25,19 @@ const inject = [
 
 if (!html.includes('rel="manifest"')) {
   html = html.replace('</head>', inject + '</head>');
-  writeFileSync(htmlPath, html);
   console.log('PWAタグをdist/index.htmlに注入しました');
 } else {
   console.log('PWAタグは注入済みです');
 }
+
+// iOS Safariで入力欄フォーカス時に画面が自動ズームされるのを防ぐ
+// (maximum-scale=1でフォーカス時ズームは抑止されるが、ユーザーのピンチ拡大は引き続き可能)
+const viewport =
+  '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"/>';
+if (/<meta name="viewport"[^>]*>/.test(html)) {
+  html = html.replace(/<meta name="viewport"[^>]*>/, viewport);
+} else {
+  html = html.replace('</head>', viewport + '</head>');
+}
+writeFileSync(htmlPath, html);
+console.log('viewport設定(入力時ズーム防止)を適用しました');

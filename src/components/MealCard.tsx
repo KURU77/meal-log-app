@@ -29,6 +29,7 @@ const MEAL_ICONS: Record<MealType, string> = {
   breakfast: '🌅',
   lunch: '☀️',
   dinner: '🌙',
+  snack: '🍩',
 };
 
 export default function MealCard({ date, mealType, record }: Props) {

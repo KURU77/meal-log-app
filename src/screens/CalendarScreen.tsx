@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { sumDay, toDateKey, todayKey } from '../logic/nutrition';
+import { diffLabel, getExpiryStatus, PantryItem, sortByExpiry } from '../pantry/core';
+import { usePantry } from '../storage/PantryContext';
 import { useRecords } from '../storage/RecordsContext';
 import { COLORS } from '../theme';
 import { MEAL_LABELS, MEAL_TYPES, MealType } from '../types';
@@ -14,6 +16,7 @@ const MEAL_DOT_COLORS: Record<MealType, string> = {
   breakfast: COLORS.yellow,
   lunch: COLORS.accent,
   dinner: COLORS.blue,
+  snack: COLORS.green,
 };
 
 const WEEKDAY_HEADERS = ['日', '月', '火', '水', '木', '金', '土'];
@@ -33,12 +36,28 @@ function buildWeeks(year: number, month: number): (Date | null)[][] {
 
 export default function CalendarScreen({ onSelectDate }: Props) {
   const { records } = useRecords();
+  const { items: pantryItems } = usePantry();
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth()); // 0始まり
 
   const today = todayKey();
   const weeks = buildWeeks(year, month);
+
+  // 在庫食材の賞味期限マップ(日付キー → 食材リスト)
+  const expiryMap = useMemo(() => {
+    const map: Record<string, PantryItem[]> = {};
+    for (const item of pantryItems) {
+      (map[item.expiryDate] ??= []).push(item);
+    }
+    return map;
+  }, [pantryItems]);
+
+  const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
+  const monthExpiring = useMemo(
+    () => sortByExpiry(pantryItems.filter((i) => i.expiryDate.startsWith(monthPrefix))),
+    [pantryItems, monthPrefix]
+  );
 
   const moveMonth = (delta: number) => {
     const d = new Date(year, month + delta, 1);
@@ -99,6 +118,7 @@ export default function CalendarScreen({ onSelectDate }: Props) {
             const day = records[key];
             const totals = sumDay(day);
             const isToday = key === today;
+            const expiring = expiryMap[key];
             return (
               <TouchableOpacity
                 key={di}
@@ -123,6 +143,11 @@ export default function CalendarScreen({ onSelectDate }: Props) {
                 <Text style={styles.dayKcal}>
                   {totals.energy > 0 ? `${Math.round(totals.energy)}` : ' '}
                 </Text>
+                {expiring && (
+                  <Text style={[styles.expiryBadge, { color: getExpiryStatus(key).color }]}>
+                    ⏰{expiring.length}
+                  </Text>
+                )}
               </TouchableOpacity>
             );
           })}
@@ -136,13 +161,36 @@ export default function CalendarScreen({ onSelectDate }: Props) {
             <Text style={styles.legendText}>{MEAL_LABELS[m]}</Text>
           </View>
         ))}
-        <Text style={styles.legendText}>・数字はkcal</Text>
+        <Text style={styles.legendText}>・数字はkcal・⏰は在庫の賞味期限</Text>
       </View>
 
       <Text style={styles.summary}>
         {month + 1}月の記録日数: {recordedDaysInMonth}日
       </Text>
       <Text style={styles.hint}>日付をタップするとその日の記録画面に移動します。</Text>
+
+      {monthExpiring.length > 0 && (
+        <View style={styles.expiryCard}>
+          <Text style={styles.expiryTitle}>
+            ⏰ {month + 1}月に賞味期限が来る在庫({monthExpiring.length}件)
+          </Text>
+          {monthExpiring.map((item) => {
+            const status = getExpiryStatus(item.expiryDate);
+            return (
+              <View key={item.id} style={styles.expiryRow}>
+                <Text style={styles.expiryName} numberOfLines={1}>
+                  {item.name}
+                  {item.qty > 1 && <Text style={styles.expiryQty}> ×{item.qty}</Text>}
+                </Text>
+                <Text style={styles.expiryDate}>{item.expiryDate.replace(/-/g, '/')}</Text>
+                <Text style={[styles.expiryStatus, { color: status.color }]}>
+                  {diffLabel(status.diff)}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      )}
     </ScrollView>
   );
 }
@@ -196,7 +244,7 @@ const styles = StyleSheet.create({
   },
   dayCell: {
     flex: 1,
-    minHeight: 58,
+    minHeight: 64,
     margin: 1,
     borderRadius: 8,
     alignItems: 'center',
@@ -237,6 +285,54 @@ const styles = StyleSheet.create({
     fontSize: 9,
     color: COLORS.subtext,
     marginTop: 2,
+  },
+  expiryBadge: {
+    fontSize: 8,
+    fontWeight: '700',
+    marginTop: 1,
+  },
+  expiryCard: {
+    backgroundColor: COLORS.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 12,
+    marginTop: 14,
+  },
+  expiryTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.text,
+    marginBottom: 8,
+  },
+  expiryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 5,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
+  },
+  expiryName: {
+    flex: 1,
+    fontSize: 13,
+    color: COLORS.text,
+    fontWeight: '600',
+  },
+  expiryQty: {
+    fontSize: 11,
+    color: COLORS.subtext,
+    fontWeight: '400',
+  },
+  expiryDate: {
+    fontSize: 11,
+    color: COLORS.subtext,
+  },
+  expiryStatus: {
+    fontSize: 11,
+    fontWeight: '700',
+    minWidth: 56,
+    textAlign: 'right',
   },
   legend: {
     flexDirection: 'row',

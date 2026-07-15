@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { CustomRecipe } from '../logic/mealPlan';
 import { COLORS } from '../theme';
-import { MEAL_LABELS, MEAL_TYPES, MealType, NUTRIENT_KEYS, NUTRIENT_LABELS, NutrientKey } from '../types';
+import { MEAL_LABELS, NUTRIENT_KEYS, NUTRIENT_LABELS, NutrientKey, PLAN_MEAL_TYPES, PlanMealType } from '../types';
 import { confirmDestructive } from '../utils/confirm';
 
 interface Props {
@@ -14,7 +14,7 @@ interface Props {
 /** 献立提案で使う「マイ献立」の登録・削除UI */
 export default function MyRecipeManager({ recipes, onAdd, onRemove }: Props) {
   const [showForm, setShowForm] = useState(false);
-  const [mealType, setMealType] = useState<MealType>('dinner');
+  const [mealType, setMealType] = useState<PlanMealType>('dinner');
   const [title, setTitle] = useState('');
   const [itemsText, setItemsText] = useState('');
   const [point, setPoint] = useState('');
@@ -59,7 +59,7 @@ export default function MyRecipeManager({ recipes, onAdd, onRemove }: Props) {
       {showForm && (
         <View style={styles.form}>
           <View style={styles.mealTypeRow}>
-            {MEAL_TYPES.map((m) => (
+            {PLAN_MEAL_TYPES.map((m) => (
               <TouchableOpacity
                 key={m}
                 style={[styles.mealTypeChip, mealType === m && styles.mealTypeChipActive]}

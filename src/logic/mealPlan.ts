@@ -1,5 +1,5 @@
 import { NutrientEvaluation } from '../data/nutrientTargets';
-import { MealType, NUTRIENT_LABELS, NutrientKey } from '../types';
+import { NUTRIENT_LABELS, NutrientKey, PlanMealType } from '../types';
 
 export interface PlannedMeal {
   title: string;
@@ -9,16 +9,16 @@ export interface PlannedMeal {
 
 export interface MealPlan {
   date: string;
-  meals: Record<MealType, PlannedMeal>;
+  meals: Record<PlanMealType, PlannedMeal>;
   summary: string; // 提案全体の説明
   usedExpiringFoods: string[]; // 献立に取り入れた期限が近い在庫食材
   generatedBy: 'mock' | 'gemini';
 }
 
-/** ユーザーが登録したオリジナル献立 */
+/** ユーザーが登録したオリジナル献立(提案対象は朝食・昼食・夕食) */
 export interface CustomRecipe {
   id: string;
-  mealType: MealType;
+  mealType: PlanMealType;
   title: string;
   items: string[];
   point: string;
@@ -130,7 +130,7 @@ export class MockMealPlanner implements MealPlanner {
     const lackKeys = lacking.map((e) => e.key);
     const seed = date.split('-').reduce((acc, part) => acc + Number(part), 0);
 
-    const customFor = (mealType: MealType) =>
+    const customFor = (mealType: PlanMealType) =>
       this.customRecipes.filter((r) => r.mealType === mealType).map(toCandidate);
 
     const breakfast = pickBest(
