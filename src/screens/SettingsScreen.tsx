@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import {
   ACTIVITY_LABELS,
   ACTIVITY_LEVELS,
@@ -9,8 +9,10 @@ import {
   UPPER_LIMIT_KEYS,
 } from '../data/nutrientTargets';
 import { useSettings } from '../storage/SettingsContext';
+import { exportBackup, pickAndImportBackup } from '../storage/transfer';
 import { COLORS } from '../theme';
 import { NUTRIENT_KEYS, NUTRIENT_LABELS, NUTRIENT_UNITS } from '../types';
+import { confirmDestructive } from '../utils/confirm';
 
 function formatTarget(value: number): string {
   return value >= 100 ? String(Math.round(value)) : String(Math.round(value * 10) / 10);
@@ -37,6 +39,48 @@ export default function SettingsScreen() {
   } = useSettings();
   const [keyDraft, setKeyDraft] = useState('');
   const [keySaved, setKeySaved] = useState(false);
+  const [includePhotos, setIncludePhotos] = useState(true);
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [transferMsg, setTransferMsg] = useState('');
+
+  const handleExport = async () => {
+    setTransferBusy(true);
+    setTransferMsg('');
+    try {
+      const msg = await exportBackup(includePhotos);
+      setTransferMsg(`✅ エクスポート完了。${msg}`);
+    } catch (e) {
+      setTransferMsg(`⚠️ エクスポートに失敗しました: ${e instanceof Error ? e.message : e}`);
+    } finally {
+      setTransferBusy(false);
+    }
+  };
+
+  const handleImport = () => {
+    confirmDestructive(
+      'データを取り込み',
+      'バックアップファイルの内容でこの端末のデータを上書きします(記録・在庫・マイ献立・オリジナル食品・設定)。よろしいですか?',
+      async () => {
+        setTransferBusy(true);
+        setTransferMsg('');
+        try {
+          const count = await pickAndImportBackup();
+          if (count === null) {
+            setTransferMsg('キャンセルしました。');
+          } else if (Platform.OS === 'web') {
+            setTransferMsg('✅ 取り込み完了。画面を再読み込みします…');
+            setTimeout(() => window.location.reload(), 1200);
+          } else {
+            setTransferMsg('✅ 取り込み完了。アプリを一度閉じて開き直すと反映されます。');
+          }
+        } catch (e) {
+          setTransferMsg(`⚠️ 取り込みに失敗しました: ${e instanceof Error ? e.message : e}`);
+        } finally {
+          setTransferBusy(false);
+        }
+      }
+    );
+  };
 
   const saveKey = () => {
     if (!keyDraft.trim()) return;
@@ -126,6 +170,46 @@ export default function SettingsScreen() {
           {photoRetentionDays === null
             ? '自動整理しない(写真をずっと保存)'
             : `${photoRetentionDays}日より古い写真を自動削除`}
+        </Text>
+      </View>
+
+      <Text style={styles.sectionTitle}>データの引継ぎ</Text>
+      <View style={styles.aiCard}>
+        <Text style={styles.aiNote}>
+          記録・在庫・マイ献立・オリジナル食品・設定を1つのバックアップファイルに書き出し、
+          別の端末(またはPWA版⇔Expo Go版)で読み込めます。AirDropや「ファイル」アプリ経由で受け渡してください。
+        </Text>
+        <TouchableOpacity
+          style={styles.photoToggleRow}
+          onPress={() => setIncludePhotos((v) => !v)}
+        >
+          <View style={[styles.checkbox, includePhotos && styles.checkboxActive]}>
+            {includePhotos && <Text style={styles.checkboxMark}>✓</Text>}
+          </View>
+          <Text style={styles.photoToggleText}>
+            写真も含める(ファイルが大きくなります)
+          </Text>
+        </TouchableOpacity>
+        <View style={styles.keyButtons}>
+          <TouchableOpacity
+            style={[styles.keySaveButton, transferBusy && { opacity: 0.4 }]}
+            disabled={transferBusy}
+            onPress={handleExport}
+          >
+            <Text style={styles.keySaveText}>📤 エクスポート</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.importButton, transferBusy && { opacity: 0.4 }]}
+            disabled={transferBusy}
+            onPress={handleImport}
+          >
+            <Text style={styles.importText}>📥 インポート</Text>
+          </TouchableOpacity>
+        </View>
+        {transferBusy && <Text style={styles.aiSmallNote}>処理中…</Text>}
+        {!!transferMsg && <Text style={styles.transferMsg}>{transferMsg}</Text>}
+        <Text style={styles.aiSmallNote}>
+          インポートはこの端末のデータを上書きします。Gemini APIキーは安全のため引き継がれません(端末ごとに設定)。
         </Text>
       </View>
 
@@ -296,6 +380,52 @@ const styles = StyleSheet.create({
   },
   retentionTextActive: {
     color: '#fff',
+  },
+  photoToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxActive: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  checkboxMark: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  photoToggleText: {
+    fontSize: 13,
+    color: COLORS.text,
+  },
+  importButton: {
+    backgroundColor: COLORS.greenSoft,
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+  },
+  importText: {
+    color: COLORS.green,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  transferMsg: {
+    fontSize: 12,
+    color: COLORS.text,
+    lineHeight: 18,
+    marginBottom: 6,
   },
   sectionTitle: {
     fontSize: 16,
