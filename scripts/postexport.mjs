@@ -1,7 +1,9 @@
 // expo export後の後処理:
 // 1. public/ の中身(manifest・SW・アイコン)をdist/へコピー
 // 2. dist/index.htmlにPWA用タグ(manifest・iOS用メタ・SW登録)を注入
-import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+// 3. Service Workerにビルド固有のIDと先読みキャッシュ一覧を埋め込む(オフライン対応)
+import { cpSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
@@ -41,3 +43,33 @@ if (/<meta name="viewport"[^>]*>/.test(html)) {
 }
 writeFileSync(htmlPath, html);
 console.log('viewport設定(入力時ズーム防止)を適用しました');
+
+// ── Service Workerに先読みキャッシュ一覧とビルドIDを埋め込む ──
+// dist配下の全ファイルを列挙(SW自身とソースマップは除く)
+function listFiles(dir) {
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) out.push(...listFiles(full));
+    else out.push(full);
+  }
+  return out;
+}
+
+const assets = listFiles(distDir)
+  .map((f) => relative(distDir, f).split(sep).join('/'))
+  .filter((f) => f !== 'sw.js' && !f.endsWith('.map'));
+
+// './' (トップページ) + 各アセットへの相対パス
+const precache = ['./', ...assets.filter((f) => f !== 'index.html').map((f) => `./${f}`)];
+
+const swPath = fileURLToPath(new URL('../dist/sw.js', import.meta.url));
+const buildId = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
+const sw = readFileSync(swPath, 'utf8')
+  .replaceAll('__BUILD_ID__', buildId)
+  .replaceAll('__PRECACHE_LIST__', JSON.stringify(precache));
+if (sw.includes('__BUILD_ID__') || sw.includes('__PRECACHE_LIST__')) {
+  throw new Error('Service Workerのプレースホルダ置換に失敗しました');
+}
+writeFileSync(swPath, sw);
+console.log(`Service Workerに先読み一覧(${precache.length}件)とビルドID(${buildId})を埋め込みました`);

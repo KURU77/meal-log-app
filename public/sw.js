@@ -1,59 +1,86 @@
 /* 自炊ごはん記録 Service Worker
- * 初回表示後はオフラインでも起動できるようにキャッシュする。
- * デプロイのたびに CACHE 名を変える必要はない(更新はネットワーク優先で取得される)。
+ *
+ * オフライン対応の方針:
+ * - インストール時にアプリ本体(HTML/JS/アイコン/manifest)を「すべて」先読みキャッシュする。
+ *   → 一度アプリを開いておけば、以降は完全オフラインでも起動できる。
+ * - ビルドごとに固有IDが埋め込まれ、キャッシュ名が変わる = 新バージョンが確実に反映される。
+ * - 下記2つのプレースホルダは scripts/postexport.mjs がビルド時に実際の値へ置換する。
  */
-const CACHE = 'meal-log-cache-v1';
-const PRECACHE = ['./', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
+const VERSION = '__BUILD_ID__';
+const CACHE = `meal-log-cache-${VERSION}`;
+const PRECACHE = __PRECACHE_LIST__;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll(PRECACHE))
-      .then(() => self.skipWaiting())
+    (async () => {
+      const cache = await caches.open(CACHE);
+      // 1つでも失敗すると全体が失敗する addAll は使わず、個別に取得して確実性を上げる
+      await Promise.all(
+        PRECACHE.map(async (url) => {
+          try {
+            const res = await fetch(url, { cache: 'reload' });
+            if (res.ok) await cache.put(url, res);
+          } catch {
+            /* 取得できなかったものは後で通信時に補完される */
+          }
+        })
+      );
+      await self.skipWaiting();
+    })()
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+      await self.clients.claim();
+    })()
   );
 });
 
+/** アプリのトップページ(オフライン時の表示元) */
+async function cachedIndex() {
+  const cache = await caches.open(CACHE);
+  return (await cache.match('./')) || (await cache.match('index.html')) || Response.error();
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
+  // 同一オリジンのGETのみ扱う(Gemini APIなど外部通信はそのまま素通し。
+  // オフライン時は通常どおり失敗し、アプリ側がデモ判定へフォールバックする)
   if (req.method !== 'GET' || !req.url.startsWith(self.location.origin)) return;
 
-  // ページ表示はネットワーク優先(最新版を取得)、オフライン時はキャッシュ
+  // ページ遷移: ネットワーク優先(最新版を取得)、失敗したらキャッシュのトップページ
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put('./', copy));
+      (async () => {
+        try {
+          const res = await fetch(req);
+          const cache = await caches.open(CACHE);
+          cache.put('./', res.clone());
           return res;
-        })
-        .catch(() => caches.match('./'))
+        } catch {
+          return cachedIndex();
+        }
+      })()
     );
     return;
   }
 
-  // アセット類はキャッシュ優先+裏で更新(stale-while-revalidate)
+  // アセット: キャッシュ優先(オフラインでも即座に返る)+ 裏で最新版を取得して更新
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const fetched = fetch(req)
+    (async () => {
+      const cache = await caches.open(CACHE);
+      const cached = await cache.match(req);
+      const fetching = fetch(req)
         .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((cache) => cache.put(req, copy));
-          }
+          if (res.ok) cache.put(req, res.clone());
           return res;
         })
         .catch(() => cached);
-      return cached || fetched;
-    })
+      return cached || fetching;
+    })()
   );
 });

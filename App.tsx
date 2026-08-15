@@ -14,6 +14,7 @@ import { RecipesProvider } from './src/storage/RecipesContext';
 import { RecordsProvider, useRecords } from './src/storage/RecordsContext';
 import { SettingsProvider, useSettings } from './src/storage/SettingsContext';
 import { COLORS } from './src/theme';
+import { useIsOffline } from './src/utils/useOnlineStatus';
 
 type Tab = 'record' | 'pantry' | 'calendar' | 'nutrition' | 'plan' | 'settings';
 
@@ -29,6 +30,7 @@ const TABS: { key: Tab; label: string; icon: string }[] = [
 function Main() {
   const { loading, cleanupPhotosBefore } = useRecords();
   const { photoRetentionDays } = useSettings();
+  const isOffline = useIsOffline();
   const [tab, setTab] = useState<Tab>('record');
   const [recordDate, setRecordDate] = useState(todayKey());
   const cleanupDone = useRef(false);
@@ -54,6 +56,13 @@ function Main() {
       <View style={styles.header}>
         <Text style={styles.appTitle}>自炊ごはん記録</Text>
       </View>
+      {isOffline && (
+        <View style={styles.offlineBar}>
+          <Text style={styles.offlineText}>
+            📶 オフラインです — 記録・在庫・栄養チェックはこのまま使えます(AI判定・AI献立のみ休止)
+          </Text>
+        </View>
+      )}
       <View style={styles.content}>
         {loading ? (
           <View style={styles.loadingWrap}>
@@ -114,6 +123,17 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '800',
     color: COLORS.text,
+  },
+  offlineBar: {
+    backgroundColor: COLORS.yellowSoft,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  offlineText: {
+    fontSize: 11,
+    color: COLORS.text,
+    textAlign: 'center',
+    lineHeight: 16,
   },
   content: {
     flex: 1,
