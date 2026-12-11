@@ -1,17 +1,22 @@
 import * as ImagePicker from 'expo-image-picker';
 import React, { useState } from 'react';
 import { Image, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { todayKey } from '../logic/nutrition';
 import {
+  ageReference,
   diffLabel,
+  elapsedLabel,
   GENRE_MAP,
   getExpiryStatus,
   PANTRY_GENRES,
   PantryItem,
   primaryGenre,
+  UNKNOWN_EXPIRY,
 } from '../pantry/core';
 import { persistImage } from '../storage/store';
 import { COLORS } from '../theme';
 import { confirmDestructive } from '../utils/confirm';
+import DateField from './DateField';
 
 interface Props {
   item: PantryItem;
@@ -23,7 +28,10 @@ interface Props {
 export default function PantryItemCard({ item, onUpdate, onRemove, onEaten }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [memoDraft, setMemoDraft] = useState(item.memo);
-  const status = getExpiryStatus(item.expiryDate);
+  const expiry = item.expiryDate ? getExpiryStatus(item.expiryDate) : null;
+  const status = expiry ?? UNKNOWN_EXPIRY;
+  const age = ageReference(item);
+  const today = todayKey();
   const genre = primaryGenre(item);
 
   const changePhoto = async (source: 'camera' | 'library') => {
@@ -65,7 +73,19 @@ export default function PantryItemCard({ item, onUpdate, onRemove, onEaten }: Pr
             {item.name}
             {item.qty > 1 && <Text style={styles.qtyBadge}> ×{item.qty}</Text>}
           </Text>
-          <Text style={styles.date}>期限 {item.expiryDate.replace(/-/g, '/')}</Text>
+          {item.expiryDate && (
+            <Text style={styles.date}>期限 {item.expiryDate.replace(/-/g, '/')}</Text>
+          )}
+          {item.purchasedAt && (
+            <Text style={styles.date}>購入 {item.purchasedAt.replace(/-/g, '/')}</Text>
+          )}
+          {item.openedAt && (
+            <Text style={styles.date}>
+              開封 {item.openedAt.replace(/-/g, '/')}
+              {/* 期限不明の場合は右側に経過日数を出すため、ここでは省く */}
+              {expiry ? `(${elapsedLabel('開封', item.openedAt)})` : ''}
+            </Text>
+          )}
           <View style={styles.genreRow}>
             {item.genres.map((gid) => {
               const g = GENRE_MAP[gid];
@@ -88,7 +108,9 @@ export default function PantryItemCard({ item, onUpdate, onRemove, onEaten }: Pr
           <View style={[styles.statusBadge, { backgroundColor: status.bg }]}>
             <Text style={[styles.statusText, { color: status.color }]}>{status.label}</Text>
           </View>
-          <Text style={[styles.diffText, { color: status.color }]}>{diffLabel(status.diff)}</Text>
+          <Text style={[styles.diffText, { color: status.color }]}>
+            {expiry ? diffLabel(expiry.diff) : elapsedLabel(age.verb, age.date)}
+          </Text>
         </View>
       </TouchableOpacity>
 
@@ -123,6 +145,29 @@ export default function PantryItemCard({ item, onUpdate, onRemove, onEaten }: Pr
 
       {expanded && (
         <View style={styles.detail}>
+          <DateField
+            label="賞味期限"
+            value={item.expiryDate}
+            onChange={(expiryDate) => onUpdate(item.id, { expiryDate })}
+            hint={expiry ? diffLabel(expiry.diff) : '不明'}
+          />
+          <DateField
+            label="購入日"
+            value={item.purchasedAt ?? null}
+            onChange={(purchasedAt) => onUpdate(item.id, { purchasedAt })}
+            hint={item.purchasedAt ? elapsedLabel('購入', item.purchasedAt) : '未記録'}
+            max={today}
+            showToday
+          />
+          <DateField
+            label="開封日"
+            value={item.openedAt ?? null}
+            onChange={(openedAt) => onUpdate(item.id, { openedAt })}
+            hint={item.openedAt ? elapsedLabel('開封', item.openedAt) : '未記録'}
+            max={today}
+            showToday
+          />
+
           <Text style={styles.detailLabel}>📝 メモ・必要な材料</Text>
           <TextInput
             style={styles.memoInput}

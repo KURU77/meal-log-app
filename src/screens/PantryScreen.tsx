@@ -3,7 +3,16 @@ import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 
 import PantryAddForm from '../components/PantryAddForm';
 import PantryHistory from '../components/PantryHistory';
 import PantryItemCard from '../components/PantryItemCard';
-import { GENRE_MAP, getExpiryStatus, PANTRY_GENRES, sortByExpiry } from '../pantry/core';
+import {
+  GENRE_MAP,
+  getExpiryStatus,
+  hasExpiry,
+  PANTRY_GENRES,
+  PantryItem,
+  SOON_DAYS,
+  sortByExpiry,
+  sortUnknownByAge,
+} from '../pantry/core';
 import { usePantry } from '../storage/PantryContext';
 import { COLORS } from '../theme';
 
@@ -16,11 +25,10 @@ export default function PantryScreen() {
   const [genreFilter, setGenreFilter] = useState<string | null>(null);
   const [query, setQuery] = useState('');
 
-  const expiredCount = items.filter((i) => getExpiryStatus(i.expiryDate).diff < 0).length;
-  const soonCount = items.filter((i) => {
-    const d = getExpiryStatus(i.expiryDate).diff;
-    return d >= 0 && d <= 21;
-  }).length;
+  const diffs = items.filter(hasExpiry).map((i) => getExpiryStatus(i.expiryDate).diff);
+  const expiredCount = diffs.filter((d) => d < 0).length;
+  const soonCount = diffs.filter((d) => d >= 0 && d <= SOON_DAYS).length;
+  const unknownCount = items.length - diffs.length;
 
   const usedGenres = useMemo(
     () => PANTRY_GENRES.filter((g) => items.some((i) => i.genres.includes(g.id))),
@@ -28,7 +36,7 @@ export default function PantryScreen() {
   );
 
   const displayItems = useMemo(() => {
-    let list = sortByExpiry(items);
+    let list = items;
     if (genreFilter) list = list.filter((i) => i.genres.includes(genreFilter));
     const q = query.trim();
     if (q) {
@@ -42,6 +50,11 @@ export default function PantryScreen() {
     return list;
   }, [items, genreFilter, query]);
 
+  const sections: { title: string; items: PantryItem[] }[] = [
+    { title: '賞味期限が近い順', items: sortByExpiry(displayItems) },
+    { title: '賞味期限が不明(開封・購入から日が経っている順)', items: sortUnknownByAge(displayItems) },
+  ].filter((s) => s.items.length > 0);
+
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
       {/* サマリー */}
@@ -49,6 +62,7 @@ export default function PantryScreen() {
         {[
           { label: '期限切れ', count: expiredCount, color: COLORS.red },
           { label: 'まもなく', count: soonCount, color: COLORS.yellow },
+          { label: '期限不明', count: unknownCount, color: COLORS.subtext },
           { label: '在庫合計', count: items.length, color: COLORS.green },
         ].map((s) => (
           <View key={s.label} style={styles.statBox}>
@@ -145,18 +159,20 @@ export default function PantryScreen() {
                   : 'このジャンルの食材はありません 🌿'}
             </Text>
           ) : (
-            <>
-              <Text style={styles.sortNote}>賞味期限が近い順</Text>
-              {displayItems.map((item) => (
-                <PantryItemCard
-                  key={item.id}
-                  item={item}
-                  onUpdate={updateItem}
-                  onRemove={removeItem}
-                  onEaten={markEaten}
-                />
-              ))}
-            </>
+            sections.map((section) => (
+              <View key={section.title}>
+                <Text style={styles.sortNote}>{section.title}</Text>
+                {section.items.map((item) => (
+                  <PantryItemCard
+                    key={item.id}
+                    item={item}
+                    onUpdate={updateItem}
+                    onRemove={removeItem}
+                    onEaten={markEaten}
+                  />
+                ))}
+              </View>
+            ))
           )}
         </>
       )}

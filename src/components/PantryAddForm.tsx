@@ -1,10 +1,17 @@
 import * as ImagePicker from 'expo-image-picker';
 import React, { useState } from 'react';
 import { Image, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { addDaysToKey, formatDateKey, todayKey } from '../logic/nutrition';
-import { PANTRY_GENRES, PantryItem } from '../pantry/core';
+import { addDaysToKey, todayKey } from '../logic/nutrition';
+import {
+  diffLabel,
+  elapsedLabel,
+  getExpiryStatus,
+  PANTRY_GENRES,
+  PantryItem,
+} from '../pantry/core';
 import { persistImage } from '../storage/store';
 import { COLORS } from '../theme';
+import DateField from './DateField';
 
 interface Props {
   onAdd: (input: Omit<PantryItem, 'id' | 'createdAt'>) => void;
@@ -22,13 +29,15 @@ const QUICK_OFFSETS = [
 
 export default function PantryAddForm({ onAdd }: Props) {
   const [name, setName] = useState('');
-  const [offsetDays, setOffsetDays] = useState(7);
+  const [expiryDate, setExpiryDate] = useState<string | null>(() => addDaysToKey(todayKey(), 7));
+  const [purchasedAt, setPurchasedAt] = useState<string | null>(null);
+  const [openedAt, setOpenedAt] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
   const [genres, setGenres] = useState<string[]>(['ingredient']);
   const [memo, setMemo] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
 
-  const expiryDate = addDaysToKey(todayKey(), offsetDays);
+  const today = todayKey();
 
   const toggleGenre = (id: string) => {
     setGenres((prev) => (prev.includes(id) ? prev.filter((g) => g !== id) : [...prev, id]));
@@ -55,13 +64,17 @@ export default function PantryAddForm({ onAdd }: Props) {
     onAdd({
       name: name.trim(),
       expiryDate,
+      purchasedAt,
+      openedAt,
       genres: genres.length > 0 ? genres : ['ingredient'],
       memo: memo.trim(),
       qty,
       photoUri: storedUri,
     });
     setName('');
-    setOffsetDays(7);
+    setExpiryDate(addDaysToKey(todayKey(), 7));
+    setPurchasedAt(null);
+    setOpenedAt(null);
     setQty(1);
     setGenres(['ingredient']);
     setMemo('');
@@ -78,31 +91,50 @@ export default function PantryAddForm({ onAdd }: Props) {
         onChangeText={setName}
       />
 
-      <Text style={styles.fieldLabel}>賞味期限</Text>
+      <DateField
+        label="賞味期限"
+        value={expiryDate}
+        onChange={setExpiryDate}
+        hint={expiryDate ? diffLabel(getExpiryStatus(expiryDate).diff) : '不明'}
+      />
       <View style={styles.chipRow}>
-        {QUICK_OFFSETS.map((o) => (
-          <TouchableOpacity
-            key={o.days}
-            style={[styles.chip, offsetDays === o.days && styles.chipActive]}
-            onPress={() => setOffsetDays(o.days)}
-          >
-            <Text style={[styles.chipText, offsetDays === o.days && styles.chipTextActive]}>
-              {o.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-      <View style={styles.expiryRow}>
-        <TouchableOpacity style={styles.stepButton} onPress={() => setOffsetDays((d) => d - 1)}>
-          <Text style={styles.stepText}>−1日</Text>
+        <TouchableOpacity
+          style={[styles.chip, !expiryDate && styles.chipActive]}
+          onPress={() => setExpiryDate(null)}
+        >
+          <Text style={[styles.chipText, !expiryDate && styles.chipTextActive]}>不明</Text>
         </TouchableOpacity>
-        <Text style={styles.expiryText}>
-          {formatDateKey(expiryDate)}(あと{offsetDays}日)
-        </Text>
-        <TouchableOpacity style={styles.stepButton} onPress={() => setOffsetDays((d) => d + 1)}>
-          <Text style={styles.stepText}>＋1日</Text>
-        </TouchableOpacity>
+        {QUICK_OFFSETS.map((o) => {
+          const date = addDaysToKey(today, o.days);
+          const active = expiryDate === date;
+          return (
+            <TouchableOpacity
+              key={o.days}
+              style={[styles.chip, active && styles.chipActive]}
+              onPress={() => setExpiryDate(date)}
+            >
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>{o.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
+
+      <DateField
+        label="購入日(任意)"
+        value={purchasedAt}
+        onChange={setPurchasedAt}
+        hint={purchasedAt ? elapsedLabel('購入', purchasedAt) : '未記録'}
+        max={today}
+        showToday
+      />
+      <DateField
+        label="開封日(任意)"
+        value={openedAt}
+        onChange={setOpenedAt}
+        hint={openedAt ? elapsedLabel('開封', openedAt) : '未記録'}
+        max={today}
+        showToday
+      />
 
       <View style={styles.qtyRow}>
         <Text style={styles.fieldLabel}>個数</Text>
@@ -230,28 +262,6 @@ const styles = StyleSheet.create({
   },
   chipTextActive: {
     color: '#fff',
-  },
-  expiryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  stepButton: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: COLORS.accentSoft,
-  },
-  stepText: {
-    color: COLORS.accent,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  expiryText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.text,
   },
   qtyRow: {
     flexDirection: 'row',

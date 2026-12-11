@@ -48,6 +48,7 @@ export default function CalendarScreen({ onSelectDate }: Props) {
   const expiryMap = useMemo(() => {
     const map: Record<string, PantryItem[]> = {};
     for (const item of pantryItems) {
+      if (!item.expiryDate) continue; // 期限不明の在庫はカレンダーに出さない
       (map[item.expiryDate] ??= []).push(item);
     }
     return map;
@@ -55,7 +56,7 @@ export default function CalendarScreen({ onSelectDate }: Props) {
 
   const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
   const monthExpiring = useMemo(
-    () => sortByExpiry(pantryItems.filter((i) => i.expiryDate.startsWith(monthPrefix))),
+    () => sortByExpiry(pantryItems).filter((i) => i.expiryDate.startsWith(monthPrefix)),
     [pantryItems, monthPrefix]
   );
 
