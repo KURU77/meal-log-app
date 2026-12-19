@@ -14,15 +14,16 @@ export interface PantryItem {
   createdAt: number;
 }
 
-/** 食べ終わりの履歴 */
+/** 在庫が減った履歴(食べた、または廃棄した) */
 export interface EatenRecord {
   id: string;
   itemId: string;
   name: string;
   genres: string[];
   expiryDate: string | null;
-  eatenAt: string; // YYYY-MM-DD
+  eatenAt: string; // YYYY-MM-DD(廃棄の場合は廃棄した日)
   eatenCount: number;
+  discarded?: boolean; // true=廃棄。旧データではundefined(=食べた)
 }
 
 export interface Genre {

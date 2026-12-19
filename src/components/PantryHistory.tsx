@@ -23,7 +23,7 @@ export default function PantryHistory({ history, onDelete }: Props) {
   if (history.length === 0) {
     return (
       <Text style={styles.empty}>
-        食べ終わりの記録がありません 🍽️{'\n'}在庫の「✅ 1個食べた」をタップすると履歴に追加されます。
+        食べた・廃棄の記録がありません 🍽️{'\n'}在庫の「✅ 1個食べた」や、期限切れの食材の「🗑 廃棄」をタップすると追加されます。
       </Text>
     );
   }
@@ -35,56 +35,62 @@ export default function PantryHistory({ history, onDelete }: Props) {
 
   return (
     <View>
-      {grouped.map(([monthKey, records]) => (
-        <View key={monthKey} style={styles.monthBlock}>
-          <Text style={styles.monthTitle}>
-            {monthLabel(monthKey)} ・ {records.length}件
-          </Text>
-          {records.map((record) => {
-            const genre = primaryGenre(record);
-            return (
-              <View key={record.id} style={styles.row}>
-                <View style={[styles.icon, { backgroundColor: genre?.bg ?? COLORS.background }]}>
-                  <Text style={{ fontSize: 16 }}>{genre?.emoji ?? '📦'}</Text>
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.name}>
-                    {record.name}
-                    {record.eatenCount > 1 && (
-                      <Text style={styles.count}> ×{record.eatenCount}個</Text>
-                    )}
-                  </Text>
-                  <View style={styles.genreRow}>
-                    {record.genres.map((gid) => {
-                      const g = GENRE_MAP[gid];
-                      if (!g) return null;
-                      return (
-                        <View key={gid} style={[styles.genreBadge, { backgroundColor: g.bg }]}>
-                          <Text style={[styles.genreBadgeText, { color: g.color }]}>{g.label}</Text>
-                        </View>
-                      );
-                    })}
+      {grouped.map(([monthKey, records]) => {
+        const discardedCount = records.filter((r) => r.discarded).length;
+        return (
+          <View key={monthKey} style={styles.monthBlock}>
+            <Text style={styles.monthTitle}>
+              {monthLabel(monthKey)} ・ {records.length}件
+              {discardedCount > 0 && `(うち廃棄 ${discardedCount}件)`}
+            </Text>
+            {records.map((record) => {
+              const genre = primaryGenre(record);
+              return (
+                <View key={record.id} style={styles.row}>
+                  <View style={[styles.icon, { backgroundColor: genre?.bg ?? COLORS.background }]}>
+                    <Text style={{ fontSize: 16 }}>{genre?.emoji ?? '📦'}</Text>
                   </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.name}>
+                      {record.name}
+                      {record.eatenCount > 1 && (
+                        <Text style={styles.count}> ×{record.eatenCount}個</Text>
+                      )}
+                    </Text>
+                    <View style={styles.genreRow}>
+                      {record.genres.map((gid) => {
+                        const g = GENRE_MAP[gid];
+                        if (!g) return null;
+                        return (
+                          <View key={gid} style={[styles.genreBadge, { backgroundColor: g.bg }]}>
+                            <Text style={[styles.genreBadgeText, { color: g.color }]}>{g.label}</Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </View>
+                  <View style={styles.rightCol}>
+                    <Text style={[styles.eatenLabel, record.discarded && styles.discardedLabel]}>
+                      {record.discarded ? '🗑 廃棄した日' : '食べた日'}
+                    </Text>
+                    <Text style={styles.eatenDate}>{record.eatenAt.replace(/-/g, '/')}</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.deleteButton}
+                    onPress={() =>
+                      confirmDestructive('履歴を削除', `「${record.name}」の履歴を削除します。`, () =>
+                        onDelete(record.id)
+                      )
+                    }
+                  >
+                    <Text style={styles.deleteText}>✕</Text>
+                  </TouchableOpacity>
                 </View>
-                <View style={styles.rightCol}>
-                  <Text style={styles.eatenLabel}>食べた日</Text>
-                  <Text style={styles.eatenDate}>{record.eatenAt.replace(/-/g, '/')}</Text>
-                </View>
-                <TouchableOpacity
-                  style={styles.deleteButton}
-                  onPress={() =>
-                    confirmDestructive('履歴を削除', `「${record.name}」の履歴を削除します。`, () =>
-                      onDelete(record.id)
-                    )
-                  }
-                >
-                  <Text style={styles.deleteText}>✕</Text>
-                </TouchableOpacity>
-              </View>
-            );
-          })}
-        </View>
-      ))}
+              );
+            })}
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -155,6 +161,10 @@ const styles = StyleSheet.create({
   eatenLabel: {
     fontSize: 10,
     color: COLORS.subtext,
+  },
+  discardedLabel: {
+    color: COLORS.red,
+    fontWeight: '700',
   },
   eatenDate: {
     fontSize: 12,

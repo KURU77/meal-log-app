@@ -19,7 +19,16 @@ import { COLORS } from '../theme';
 type SubTab = 'list' | 'history';
 
 export default function PantryScreen() {
-  const { items, history, addItem, updateItem, removeItem, markEaten, deleteHistory } = usePantry();
+  const {
+    items,
+    history,
+    addItem,
+    updateItem,
+    removeItem,
+    markEaten,
+    discardItem,
+    deleteHistory,
+  } = usePantry();
   const [subTab, setSubTab] = useState<SubTab>('list');
   const [showAddForm, setShowAddForm] = useState(false);
   const [genreFilter, setGenreFilter] = useState<string | null>(null);
@@ -77,7 +86,7 @@ export default function PantryScreen() {
         {(
           [
             { key: 'list', label: `📋 在庫リスト (${items.length})` },
-            { key: 'history', label: `🍽️ 食べ終わり (${history.length})` },
+            { key: 'history', label: `🍽️ 食べた・廃棄 (${history.length})` },
           ] as { key: SubTab; label: string }[]
         ).map((t) => (
           <TouchableOpacity
@@ -169,6 +178,7 @@ export default function PantryScreen() {
                     onUpdate={updateItem}
                     onRemove={removeItem}
                     onEaten={markEaten}
+                    onDiscard={discardItem}
                   />
                 ))}
               </View>

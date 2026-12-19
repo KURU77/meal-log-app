@@ -24,9 +24,10 @@ interface Props {
   onUpdate: (id: string, patch: Partial<PantryItem>) => void;
   onRemove: (id: string) => void;
   onEaten: (id: string, count: number) => void;
+  onDiscard: (id: string) => void;
 }
 
-export default function PantryItemCard({ item, onUpdate, onRemove, onEaten }: Props) {
+export default function PantryItemCard({ item, onUpdate, onRemove, onEaten, onDiscard }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [memoDraft, setMemoDraft] = useState(item.memo);
   const expiry = item.expiryDate ? getExpiryStatus(item.expiryDate) : null;
@@ -129,6 +130,20 @@ export default function PantryItemCard({ item, onUpdate, onRemove, onEaten }: Pr
             ✅ 1個食べた{item.qty > 1 ? `(残り${item.qty - 1})` : ''}
           </Text>
         </TouchableOpacity>
+        {expiry?.key === 'expired' && (
+          <TouchableOpacity
+            style={[styles.actionButton, { backgroundColor: COLORS.redSoft }]}
+            onPress={() =>
+              confirmDestructive(
+                '廃棄として記録',
+                `「${item.name}」${item.qty}個を廃棄したことにして、在庫から外します。`,
+                () => onDiscard(item.id)
+              )
+            }
+          >
+            <Text style={[styles.actionText, { color: COLORS.red }]}>🗑 廃棄</Text>
+          </TouchableOpacity>
+        )}
         <View style={styles.qtyControls}>
           <TouchableOpacity
             style={styles.qtyButton}
@@ -327,6 +342,7 @@ const styles = StyleSheet.create({
   },
   actionsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
     marginTop: 10,
@@ -344,7 +360,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'flex-end',
   },
   qtyButton: {

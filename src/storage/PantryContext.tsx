@@ -16,6 +16,8 @@ interface PantryContextValue {
   removeItem: (id: string) => void;
   /** count個「食べた」— 在庫を減らし履歴に追加。在庫0で自動削除 */
   markEaten: (id: string, count: number) => void;
+  /** 残りをすべて「廃棄」— 履歴に廃棄として追加し、在庫から外す */
+  discardItem: (id: string) => void;
   deleteHistory: (historyId: string) => void;
 }
 
@@ -88,10 +90,12 @@ export function PantryProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const markEaten = useCallback((id: string, count: number) => {
+  /** 在庫を減らして履歴に残す。requestedを省くと残りすべて */
+  const consume = useCallback((id: string, discarded: boolean, requested?: number) => {
     setItems((prev) => {
       const target = prev.find((i) => i.id === id);
       if (!target) return prev;
+      const count = requested ?? target.qty;
       const record: EatenRecord = {
         id: `${id}_${Date.now()}`,
         itemId: id,
@@ -100,6 +104,7 @@ export function PantryProvider({ children }: { children: React.ReactNode }) {
         expiryDate: target.expiryDate,
         eatenAt: todayKey(),
         eatenCount: count,
+        ...(discarded && { discarded }),
       };
       setHistory((h) => [...h, record]);
       const remaining = target.qty - count;
@@ -111,13 +116,29 @@ export function PantryProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const markEaten = useCallback(
+    (id: string, count: number) => consume(id, false, count),
+    [consume]
+  );
+
+  const discardItem = useCallback((id: string) => consume(id, true), [consume]);
+
   const deleteHistory = useCallback((historyId: string) => {
     setHistory((prev) => prev.filter((r) => r.id !== historyId));
   }, []);
 
   return (
     <PantryContext.Provider
-      value={{ items, history, addItem, updateItem, removeItem, markEaten, deleteHistory }}
+      value={{
+        items,
+        history,
+        addItem,
+        updateItem,
+        removeItem,
+        markEaten,
+        discardItem,
+        deleteHistory,
+      }}
     >
       {children}
     </PantryContext.Provider>
