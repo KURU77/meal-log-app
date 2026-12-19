@@ -2,8 +2,6 @@ import * as ImagePicker from 'expo-image-picker';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
-  Image,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -16,8 +14,9 @@ import { useRecords } from '../storage/RecordsContext';
 import { useSettings } from '../storage/SettingsContext';
 import { COLORS } from '../theme';
 import { FoodItem, MEAL_LABELS, MealRecord, MealType, RecordedFood } from '../types';
-import { confirmDestructive } from '../utils/confirm';
+import { confirmDestructive, notify } from '../utils/confirm';
 import FoodPickerModal from './FoodPickerModal';
+import StoredImage from './StoredImage';
 
 interface Props {
   date: string;
@@ -51,7 +50,7 @@ export default function MealCard({ date, mealType, record }: Props) {
     if (source === 'camera') {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert('カメラを使用できません', '設定からカメラへのアクセスを許可してください。');
+        notify('カメラを使用できません', '設定からカメラへのアクセスを許可してください。');
         return;
       }
       result = await ImagePicker.launchCameraAsync(options);
@@ -73,6 +72,9 @@ export default function MealCard({ date, mealType, record }: Props) {
         analyzedByAI: true,
         updatedAt: Date.now(),
       });
+    } catch (e) {
+      console.warn('写真の登録に失敗しました', e);
+      notify('写真を保存できませんでした', '別の写真を選ぶか、もう一度お試しください。');
     } finally {
       setAnalyzing(false);
     }
@@ -86,6 +88,18 @@ export default function MealCard({ date, mealType, record }: Props) {
       foods: newFoods,
       analyzedByAI: record?.analyzedByAI ?? false,
       updatedAt: Date.now(),
+    });
+  };
+
+  const deletePhotoOnly = () => {
+    const message =
+      foods.length > 0
+        ? '写真だけを削除します。食品とカロリー・栄養素の記録は残ります。'
+        : '写真を削除します。';
+    confirmDestructive('写真を削除', message, () => {
+      // 食品がなければ空の記録になるので、記録ごと消す
+      if (!record || foods.length === 0) removeMeal(date, mealType);
+      else upsertMeal({ ...record, photoUri: null, updatedAt: Date.now() });
     });
   };
 
@@ -119,7 +133,14 @@ export default function MealCard({ date, mealType, record }: Props) {
       </View>
 
       {record?.photoUri ? (
-        <Image source={{ uri: record.photoUri }} style={styles.photo} resizeMode="cover" />
+        <View style={styles.photoWrap}>
+          <StoredImage uri={record.photoUri} style={styles.photo} />
+          {!analyzing && (
+            <TouchableOpacity style={styles.photoDelete} onPress={deletePhotoOnly}>
+              <Text style={styles.photoDeleteText}>🗑 写真を削除</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       ) : null}
 
       {analyzing ? (
@@ -175,7 +196,7 @@ export default function MealCard({ date, mealType, record }: Props) {
                   )
                 }
               >
-                <Text style={[styles.actionText, styles.deleteText]}>削除</Text>
+                <Text style={[styles.actionText, styles.deleteText]}>記録を削除</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -220,8 +241,25 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 180,
     borderRadius: 12,
-    marginBottom: 10,
     backgroundColor: COLORS.border,
+  },
+  photoWrap: {
+    marginBottom: 10,
+  },
+  photoDelete: {
+    position: 'absolute',
+    right: 8,
+    bottom: 8,
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderRadius: 18,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+  },
+  photoDeleteText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
   analyzing: {
     flexDirection: 'row',

@@ -1,6 +1,7 @@
 import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
 import { NutrientEvaluation } from '../data/nutrientTargets';
+import { blobToDataUrl, getPhoto, isStoredPhoto } from '../storage/photoStore';
 import {
   MEAL_LABELS,
   MealType,
@@ -61,13 +62,9 @@ function extractJson<T>(text: string): T {
 
 async function uriToBase64(uri: string): Promise<string> {
   if (Platform.OS === 'web') {
-    const blob = await (await fetch(uri)).blob();
-    return await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
-      reader.onerror = () => reject(new Error('画像の読み込みに失敗しました'));
-      reader.readAsDataURL(blob);
-    });
+    const blob = isStoredPhoto(uri) ? await getPhoto(uri) : await (await fetch(uri)).blob();
+    if (!blob) throw new Error('写真が見つかりません');
+    return (await blobToDataUrl(blob)).split(',')[1] ?? '';
   }
   return await new File(uri).base64();
 }

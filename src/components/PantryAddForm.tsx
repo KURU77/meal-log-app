@@ -11,6 +11,7 @@ import {
 } from '../pantry/core';
 import { persistImage } from '../storage/store';
 import { COLORS } from '../theme';
+import { notify } from '../utils/confirm';
 import DateField from './DateField';
 
 interface Props {
@@ -60,7 +61,14 @@ export default function PantryAddForm({ onAdd }: Props) {
 
   const submit = async () => {
     if (!name.trim()) return;
-    const storedUri = photoUri ? await persistImage(photoUri, 'pantry') : null;
+    let storedUri: string | null = null;
+    try {
+      if (photoUri) storedUri = await persistImage(photoUri, 'pantry');
+    } catch (e) {
+      console.warn('写真の登録に失敗しました', e);
+      notify('写真を保存できませんでした', '別の写真を選ぶか、もう一度お試しください。');
+      return;
+    }
     onAdd({
       name: name.trim(),
       expiryDate,

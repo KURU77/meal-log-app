@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import {
   ACTIVITY_LABELS,
@@ -8,6 +8,7 @@ import {
   SEX_LABELS,
   UPPER_LIMIT_KEYS,
 } from '../data/nutrientTargets';
+import { listPhotos } from '../storage/photoStore';
 import { useSettings } from '../storage/SettingsContext';
 import { exportBackup, pickAndImportBackup } from '../storage/transfer';
 import { COLORS } from '../theme';
@@ -42,6 +43,17 @@ export default function SettingsScreen() {
   const [includePhotos, setIncludePhotos] = useState(true);
   const [transferBusy, setTransferBusy] = useState(false);
   const [transferMsg, setTransferMsg] = useState('');
+  const [photoUsage, setPhotoUsage] = useState('');
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    listPhotos()
+      .then((photos) => {
+        const mb = photos.reduce((sum, p) => sum + p.bytes, 0) / 1024 / 1024;
+        setPhotoUsage(`保存中の写真: ${photos.length}枚(約${mb.toFixed(1)}MB)`);
+      })
+      .catch((e) => console.warn('写真の容量を確認できませんでした', e));
+  }, []);
 
   const handleExport = async () => {
     setTransferBusy(true);
@@ -171,6 +183,7 @@ export default function SettingsScreen() {
             ? '自動整理しない(写真をずっと保存)'
             : `${photoRetentionDays}日より古い写真を自動削除`}
         </Text>
+        {!!photoUsage && <Text style={styles.aiSmallNote}>{photoUsage}</Text>}
       </View>
 
       <Text style={styles.sectionTitle}>データの引継ぎ</Text>

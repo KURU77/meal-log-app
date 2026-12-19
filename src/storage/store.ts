@@ -2,11 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 import { AllRecords, MealRecord, MealType } from '../types';
-
-const RECORDS_KEY = 'meal-log/records/v1';
+import { RECORDS_KEY } from './photoRefs';
+import { blobToDataUrl, isStoredPhoto, putPhoto, removePhotos } from './photoStore';
+import { saveItem } from './saveStatus';
 
 /**
- * 記録データはAsyncStorage、写真はアプリのDocumentsフォルダに保存する。
+ * 記録データはAsyncStorage、写真はアプリのDocumentsフォルダ(WebではIndexedDB)に保存する。
  * どちらも端末ローカルの領域で、iPhoneでは「設定 > 一般 > iPhoneストレージ」の
  * アプリ使用容量として表示される。
  */
@@ -22,11 +23,7 @@ export async function loadRecords(): Promise<AllRecords> {
 }
 
 export async function saveRecords(records: AllRecords): Promise<void> {
-  try {
-    await AsyncStorage.setItem(RECORDS_KEY, JSON.stringify(records));
-  } catch (e) {
-    console.warn('記録の保存に失敗しました', e);
-  }
+  await saveItem(RECORDS_KEY, JSON.stringify(records));
 }
 
 function photosDirectory(): Directory {
@@ -34,11 +31,10 @@ function photosDirectory(): Directory {
 }
 
 /**
- * Web(PWA)用: 画像を縮小してdata URLに変換する。
- * blob: URLはリロードで失効するため、縮小した画像データそのものを記録に保存する。
- * (localStorageの容量節約のため最大900px・JPEG品質0.6に落とす)
+ * Web(PWA)用: 画像を縮小してJPEGに変換する(最大900px・品質0.6)。
+ * 元の写真は1枚で数MBあるため、表示とAI判定に十分な大きさまで落として保存する。
  */
-async function downscaleToDataUrl(sourceUri: string, maxSize = 900): Promise<string> {
+async function downscaleToJpeg(sourceUri: string, maxSize = 900): Promise<Blob> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
@@ -52,7 +48,11 @@ async function downscaleToDataUrl(sourceUri: string, maxSize = 900): Promise<str
         return;
       }
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL('image/jpeg', 0.6));
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error('画像の変換に失敗しました'))),
+        'image/jpeg',
+        0.6
+      );
     };
     img.onerror = () => reject(new Error('画像の読み込みに失敗しました'));
     img.src = sourceUri;
@@ -61,15 +61,17 @@ async function downscaleToDataUrl(sourceUri: string, maxSize = 900): Promise<str
 
 /**
  * 撮影/選択した画像をアプリのDocumentsにコピーし、保存先URIを返す。
- * Webではファイルシステムが使えないため、縮小したdata URLとして保存する。
+ * Webでは縮小してIndexedDBに保存する。画像として読み込めない場合は例外を投げる。
  */
 export async function persistImage(sourceUri: string, prefix: string): Promise<string> {
   if (Platform.OS === 'web') {
+    const jpeg = await downscaleToJpeg(sourceUri);
     try {
-      return await downscaleToDataUrl(sourceUri);
+      return await putPhoto(jpeg);
     } catch (e) {
-      console.warn('画像の縮小に失敗しました', e);
-      return sourceUri;
+      // IndexedDBが使えない環境では記録に埋め込む(容量超過時はsaveItemが警告を出す)
+      console.warn('写真の保存領域が使えないため、記録に埋め込みます', e);
+      return blobToDataUrl(jpeg);
     }
   }
   try {
@@ -91,7 +93,13 @@ export async function persistPhoto(sourceUri: string, date: string, mealType: Me
 
 /** 保存済み画像ファイルを削除する(差し替え・記録削除時) */
 export function deleteImage(uri: string | null | undefined): void {
-  if (!uri || Platform.OS === 'web') return;
+  if (!uri) return;
+  if (Platform.OS === 'web') {
+    if (isStoredPhoto(uri)) {
+      removePhotos([uri]).catch((e) => console.warn('写真の削除に失敗しました', e));
+    }
+    return;
+  }
   try {
     const file = new File(uri);
     if (file.exists) file.delete();

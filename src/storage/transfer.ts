@@ -3,8 +3,8 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
-import { AllRecords } from '../types';
-import { PantryItem } from '../pantry/core';
+import { PANTRY_KEY, PHOTO_KEYS, photoHolders, RECORDS_KEY } from './photoRefs';
+import { blobToDataUrl, dataUrlToBlob, getPhoto, isStoredPhoto, putPhoto } from './photoStore';
 
 /**
  * 端末間のデータ引継ぎ(エクスポート/インポート)。
@@ -17,17 +17,14 @@ const MARKER = 'meal-log-app-backup';
 const EXPORT_VERSION = 1;
 
 const EXPORT_KEYS = [
-  'meal-log/records/v1',
-  'meal-log/pantry-items/v1',
+  RECORDS_KEY,
+  PANTRY_KEY,
   'meal-log/pantry-history/v1',
   'meal-log/custom-foods/v1',
   'meal-log/custom-recipes/v1',
   'meal-log/profile/v1',
   'meal-log/photo-retention-days/v1',
 ];
-
-const RECORDS_KEY = 'meal-log/records/v1';
-const PANTRY_KEY = 'meal-log/pantry-items/v1';
 
 interface BackupFile {
   app: string;
@@ -36,10 +33,14 @@ interface BackupFile {
   data: Record<string, string>; // AsyncStorageの生の値
 }
 
-/** file:// の写真をdata URLに変換(別端末でも表示できる形に)。変換不能なら null */
+/** 端末内の写真をdata URLに変換(別端末でも表示できる形に)。変換不能なら null */
 async function photoToPortableUri(uri: string | null): Promise<string | null> {
   if (!uri) return null;
   if (uri.startsWith('data:')) return uri;
+  if (isStoredPhoto(uri)) {
+    const blob = await getPhoto(uri);
+    return blob ? blobToDataUrl(blob) : null;
+  }
   if (uri.startsWith('file:')) {
     try {
       const base64 = await new File(uri).base64();
@@ -52,23 +53,26 @@ async function photoToPortableUri(uri: string | null): Promise<string | null> {
   return null; // blob: などは引き継げない
 }
 
-async function transformRecordsForExport(json: string, includePhotos: boolean): Promise<string> {
-  const records = JSON.parse(json) as AllRecords;
-  for (const day of Object.values(records)) {
-    for (const meal of Object.values(day)) {
-      if (!meal) continue;
-      meal.photoUri = includePhotos ? await photoToPortableUri(meal.photoUri) : null;
-    }
-  }
-  return JSON.stringify(records);
+async function makePhotosPortable(key: string, json: string, includePhotos: boolean): Promise<string> {
+  const parsed: unknown = JSON.parse(json);
+  // 共有シートは操作から時間が経つと開けなくなるため、まとめて並行に読み出す
+  await Promise.all(
+    photoHolders(key, parsed).map(async (holder) => {
+      holder.photoUri = includePhotos ? await photoToPortableUri(holder.photoUri) : null;
+    })
+  );
+  return JSON.stringify(parsed);
 }
 
-async function transformPantryForExport(json: string, includePhotos: boolean): Promise<string> {
-  const items = JSON.parse(json) as PantryItem[];
-  for (const item of items) {
-    item.photoUri = includePhotos ? await photoToPortableUri(item.photoUri) : null;
+/** Web版の取り込み用: バックアップ内の写真をIndexedDBへ移し、参照に置き換える */
+async function storeImportedPhotos(key: string, json: string): Promise<string> {
+  const parsed: unknown = JSON.parse(json);
+  for (const holder of photoHolders(key, parsed)) {
+    holder.photoUri = holder.photoUri?.startsWith('data:')
+      ? await putPhoto(dataUrlToBlob(holder.photoUri))
+      : null;
   }
-  return JSON.stringify(items);
+  return JSON.stringify(parsed);
 }
 
 /** 全データをバックアップJSON文字列にまとめる */
@@ -78,11 +82,8 @@ export async function buildBackupJson(includePhotos: boolean): Promise<string> {
     const value = await AsyncStorage.getItem(key);
     if (value !== null) data[key] = value;
   }
-  if (data[RECORDS_KEY]) {
-    data[RECORDS_KEY] = await transformRecordsForExport(data[RECORDS_KEY], includePhotos);
-  }
-  if (data[PANTRY_KEY]) {
-    data[PANTRY_KEY] = await transformPantryForExport(data[PANTRY_KEY], includePhotos);
+  for (const key of PHOTO_KEYS) {
+    if (data[key]) data[key] = await makePhotosPortable(key, data[key], includePhotos);
   }
   const backup: BackupFile = {
     app: MARKER,
@@ -152,14 +153,16 @@ export async function applyBackupJson(jsonText: string): Promise<number> {
   if (backup.app !== MARKER || typeof backup.data !== 'object' || backup.data === null) {
     throw new Error('このアプリのバックアップファイルではありません');
   }
-  let count = 0;
+  const entries: [string, string][] = [];
   for (const key of EXPORT_KEYS) {
     const value = backup.data[key];
-    if (typeof value === 'string') {
-      await AsyncStorage.setItem(key, value);
-      count++;
-    }
+    if (typeof value !== 'string') continue;
+    // 写真の保存に失敗したら、今あるデータを書き換える前に例外で中断する
+    const needsStore = Platform.OS === 'web' && PHOTO_KEYS.includes(key);
+    entries.push([key, needsStore ? await storeImportedPhotos(key, value) : value]);
   }
+  for (const [key, value] of entries) await AsyncStorage.setItem(key, value);
+  const count = entries.length;
   if (count === 0) throw new Error('取り込めるデータがありませんでした');
   return count;
 }

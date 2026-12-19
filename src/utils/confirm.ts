@@ -11,3 +11,12 @@ export function confirmDestructive(title: string, message: string, onOk: () => v
     ]);
   }
 }
+
+/** お知らせダイアログ(Alert.alertはWeb未対応のためalertで代替) */
+export function notify(title: string, message: string): void {
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined') window.alert(`${title}\n${message}`);
+  } else {
+    Alert.alert(title, message);
+  }
+}

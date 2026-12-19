@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
-import { SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { addDaysToKey, todayKey } from './src/logic/nutrition';
 import CalendarScreen from './src/screens/CalendarScreen';
 import NutritionScreen from './src/screens/NutritionScreen';
@@ -10,8 +10,10 @@ import RecordScreen from './src/screens/RecordScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import { FoodsProvider } from './src/storage/FoodsContext';
 import { PantryProvider } from './src/storage/PantryContext';
+import { prepareWebPhotos } from './src/storage/photoRefs';
 import { RecipesProvider } from './src/storage/RecipesContext';
 import { RecordsProvider, useRecords } from './src/storage/RecordsContext';
+import { useSaveFailed } from './src/storage/saveStatus';
 import { SettingsProvider, useSettings } from './src/storage/SettingsContext';
 import { COLORS } from './src/theme';
 import { useIsOffline } from './src/utils/useOnlineStatus';
@@ -31,6 +33,7 @@ function Main() {
   const { loading, cleanupPhotosBefore } = useRecords();
   const { photoRetentionDays } = useSettings();
   const isOffline = useIsOffline();
+  const saveFailed = useSaveFailed();
   const [tab, setTab] = useState<Tab>('record');
   const [recordDate, setRecordDate] = useState(todayKey());
   const cleanupDone = useRef(false);
@@ -56,6 +59,13 @@ function Main() {
       <View style={styles.header}>
         <Text style={styles.appTitle}>自炊ごはん記録</Text>
       </View>
+      {saveFailed && (
+        <View style={styles.saveFailedBar}>
+          <Text style={styles.saveFailedText}>
+            ⚠️ 保存できていない変更があります。このまま閉じると消えます。不要な写真を削除して空きを作ってください。
+          </Text>
+        </View>
+      )}
       {isOffline && (
         <View style={styles.offlineBar}>
           <Text style={styles.offlineText}>
@@ -94,6 +104,20 @@ function Main() {
 }
 
 export default function App() {
+  // Web版は、記録を読み込む前に写真の保存場所を整える(旧形式からの引っ越しと片付け)
+  const [ready, setReady] = useState(Platform.OS !== 'web');
+  useEffect(() => {
+    if (Platform.OS === 'web') prepareWebPhotos().finally(() => setReady(true));
+  }, []);
+
+  if (!ready) {
+    return (
+      <View style={[styles.safe, styles.loadingWrap]}>
+        <Text style={styles.loadingText}>読み込み中…</Text>
+      </View>
+    );
+  }
+
   return (
     <SettingsProvider>
       <RecordsProvider>
@@ -123,6 +147,18 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '800',
     color: COLORS.text,
+  },
+  saveFailedBar: {
+    backgroundColor: COLORS.red,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  saveFailedText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    textAlign: 'center',
+    lineHeight: 18,
   },
   offlineBar: {
     backgroundColor: COLORS.yellowSoft,

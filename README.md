@@ -11,6 +11,7 @@
 - **記録タブ** — 朝食・昼食・夕食・間食ごとに写真を撮影(またはライブラリから選択)して記録
   - 写真から具材・栄養素を自動判定(現在はデモ判定。下記参照)
   - 判定結果は手動で訂正可能(人前の増減 0.5刻み・食品の追加/削除)
+  - 写真の右下の「🗑 写真を削除」で、食品・栄養の記録を残したまま写真だけ消せる(在庫の写真は「編集」から)
 - **在庫タブ** — 家の食材の賞味期限管理(旧・食材管理アプリを統合)
   - 食品名・賞味期限・購入日・開封日・個数・ジャンル(複数可)・メモ・写真を登録
   - 賞味期限は「不明」でも登録でき、開封日(なければ購入日・登録日)からの経過日数を表示。日付は登録後も編集できる
@@ -35,7 +36,9 @@
 すべて端末ローカルに保存されます(サーバー送信なし)。
 
 - 記録データ: AsyncStorage
-- 写真: アプリの Documents フォルダ(`meal-photos/`)
+- 写真: アプリの Documents フォルダ(`meal-photos/`)。PWA版は IndexedDB(`meal-log-photos`)
+
+保存に失敗している間は、画面上部に赤い警告が出ます。
 
 iPhoneでは「設定 > 一般 > iPhoneストレージ」のこのアプリの使用容量として表示されます。
 
@@ -62,7 +65,8 @@ GitHub Pagesにデプロイすると、iPhoneのSafariからPWAとして使え�
 
 ※ リポジトリ名を `meal-log-app` 以外にする場合は、`app.json` の `experiments.baseUrl` を合わせて変更すること。
 ※ PWA版のデータはブラウザ(Safari)内に保存され、Expo Go版とは別データになります。
-※ PWA版の写真は縮小してブラウザ内に保存されるため、容量に上限(目安5MB前後)があります。
+※ PWA版の写真は縮小(最大900px)してIndexedDBに保存します。上限は端末の空き容量とブラウザによります。
+  以前の版で記録に埋め込まれていた写真は、起動時に自動で移行されます。
 
 ## iPhoneで動かす方法(Expo Go)
 
@@ -102,6 +106,9 @@ src/
   logic/gemini.ts             Gemini API連携(写真判定・献立提案・フォールバック)
   pantry/core.ts              在庫食材の型・ジャンル・期限ステータス
   storage/store.ts            AsyncStorage・写真ファイル保存
+  storage/photoStore.ts       PWA版の写真置き場(IndexedDB)
+  storage/photoRefs.ts        PWA版の起動時処理(旧形式の写真の移行・不要写真の片付け)
+  storage/saveStatus.ts       保存処理と、失敗時の警告表示用の状態
   storage/RecordsContext.tsx  記録データのReactコンテキスト
   storage/SettingsContext.tsx プロフィール・APIキー設定のReactコンテキスト
   storage/PantryContext.tsx   在庫・食べ終わり履歴のReactコンテキスト

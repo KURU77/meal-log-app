@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import React, { useState } from 'react';
-import { Image, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { todayKey } from '../logic/nutrition';
 import {
   ageReference,
@@ -15,8 +15,9 @@ import {
 } from '../pantry/core';
 import { persistImage } from '../storage/store';
 import { COLORS } from '../theme';
-import { confirmDestructive } from '../utils/confirm';
+import { confirmDestructive, notify } from '../utils/confirm';
 import DateField from './DateField';
+import StoredImage from './StoredImage';
 
 interface Props {
   item: PantryItem;
@@ -45,8 +46,13 @@ export default function PantryItemCard({ item, onUpdate, onRemove, onEaten }: Pr
       result = await ImagePicker.launchImageLibraryAsync(options);
     }
     if (!result.canceled && result.assets?.length) {
-      const storedUri = await persistImage(result.assets[0].uri, 'pantry');
-      onUpdate(item.id, { photoUri: storedUri });
+      try {
+        const storedUri = await persistImage(result.assets[0].uri, 'pantry');
+        onUpdate(item.id, { photoUri: storedUri });
+      } catch (e) {
+        console.warn('写真の登録に失敗しました', e);
+        notify('写真を保存できませんでした', '別の写真を選ぶか、もう一度お試しください。');
+      }
     }
   };
 
@@ -62,7 +68,7 @@ export default function PantryItemCard({ item, onUpdate, onRemove, onEaten }: Pr
       <TouchableOpacity style={styles.mainRow} onPress={() => setExpanded((e) => !e)}>
         <View style={[styles.icon, { backgroundColor: genre?.bg ?? COLORS.background }]}>
           {item.photoUri ? (
-            <Image source={{ uri: item.photoUri }} style={styles.iconImage} />
+            <StoredImage uri={item.photoUri} style={styles.iconImage} />
           ) : (
             <Text style={{ fontSize: 20 }}>{genre?.emoji ?? '📦'}</Text>
           )}
@@ -212,6 +218,18 @@ export default function PantryItemCard({ item, onUpdate, onRemove, onEaten }: Pr
             <TouchableOpacity style={styles.detailButton} onPress={() => changePhoto('library')}>
               <Text style={styles.detailButtonText}>🖼 写真選択</Text>
             </TouchableOpacity>
+            {item.photoUri && (
+              <TouchableOpacity
+                style={[styles.detailButton, { backgroundColor: COLORS.redSoft }]}
+                onPress={() =>
+                  confirmDestructive('写真を削除', `「${item.name}」の写真だけを削除します。`, () =>
+                    onUpdate(item.id, { photoUri: null })
+                  )
+                }
+              >
+                <Text style={[styles.detailButtonText, { color: COLORS.red }]}>🗑 写真を削除</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               style={[styles.detailButton, { backgroundColor: COLORS.redSoft }]}
               onPress={() =>
@@ -220,7 +238,7 @@ export default function PantryItemCard({ item, onUpdate, onRemove, onEaten }: Pr
                 )
               }
             >
-              <Text style={[styles.detailButtonText, { color: COLORS.red }]}>削除</Text>
+              <Text style={[styles.detailButtonText, { color: COLORS.red }]}>食材を削除</Text>
             </TouchableOpacity>
           </View>
         </View>

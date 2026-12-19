@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { CustomRecipe } from '../logic/mealPlan';
+import { saveItem } from './saveStatus';
 
 const RECIPES_KEY = 'meal-log/custom-recipes/v1';
 
@@ -29,9 +30,7 @@ export function RecipesProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (loaded.current) {
-      AsyncStorage.setItem(RECIPES_KEY, JSON.stringify(recipes)).catch((e) =>
-        console.warn('マイ献立の保存に失敗しました', e)
-      );
+      saveItem(RECIPES_KEY, JSON.stringify(recipes));
     }
   }, [recipes]);
 

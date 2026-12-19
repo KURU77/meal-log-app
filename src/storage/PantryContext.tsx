@@ -2,9 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { todayKey } from '../logic/nutrition';
 import { EatenRecord, PantryItem } from '../pantry/core';
+import { PANTRY_KEY as ITEMS_KEY } from './photoRefs';
+import { saveItem } from './saveStatus';
 import { deleteImage } from './store';
 
-const ITEMS_KEY = 'meal-log/pantry-items/v1';
 const HISTORY_KEY = 'meal-log/pantry-history/v1';
 
 interface PantryContextValue {
@@ -48,17 +49,13 @@ export function PantryProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (loaded.current) {
-      AsyncStorage.setItem(ITEMS_KEY, JSON.stringify(items)).catch((e) =>
-        console.warn('在庫の保存に失敗しました', e)
-      );
+      saveItem(ITEMS_KEY, JSON.stringify(items));
     }
   }, [items]);
 
   useEffect(() => {
     if (loaded.current) {
-      AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(history)).catch((e) =>
-        console.warn('履歴の保存に失敗しました', e)
-      );
+      saveItem(HISTORY_KEY, JSON.stringify(history));
     }
   }, [history]);
 
